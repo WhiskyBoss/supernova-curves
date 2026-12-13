@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>超新星光變曲線與標準燭光｜Type Ia 距離量測</title>
+<style>
+:root{--bg:#070b18;--card:#111a30;--ink:#eef2ff;--mut:#a9b6d8;--acc:#7dd3fc;--acc2:#fbbf24;--line:#2a3a5f}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 500px at 85% -10%,#5e2a1d,var(--bg));color:var(--ink);line-height:1.6}
+main{max-width:1080px;margin:auto;padding:16px}h1{font-size:clamp(1.6rem,5vw,2.6rem);margin:.3em 0}h2{font-size:1.15rem;margin:.2em 0 .6em}
+.sub{color:var(--mut)}.card{background:rgba(17,26,48,.92);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:820px){.grid{grid-template-columns:350px 1fr}.wide{grid-column:1/-1}}
+label{display:block;margin:12px 0 4px;font-weight:600}input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.val{color:var(--acc);font-variant-numeric:tabular-nums}button{background:#1e3a5f;color:var(--ink);border:1px solid var(--acc);border-radius:999px;padding:9px 15px;margin:4px 4px 4px 0;cursor:pointer;font-size:1rem}
+button[aria-pressed=true]{background:var(--acc2);color:#332400;font-weight:700}
+canvas{width:100%;height:auto;display:block;background:#050914;border:1px solid var(--line);border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.stat{background:#0b1428;border:1px solid var(--line);border-radius:12px;padding:10px}
+.stat b{display:block;font-size:1.12rem;color:var(--acc2);font-variant-numeric:tabular-nums}.stat span{color:var(--mut);font-size:.9rem}
+.note{border-left:4px solid var(--acc2);padding:8px 12px;background:#1c1a0d;border-radius:0 10px 10px 0}
+table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left}th{color:var(--acc)}
+footer{color:var(--mut);font-size:.9rem;padding:20px 4px 40px}
+</style>
+</head>
+<body>
+<main>
+<h1>💥 超新星光變曲線與標準燭光</h1>
+<p class="sub">Ia 型超新星峰值光度相近，且越亮的衰減越慢（Phillips 關係）——校正後便成為量測宇宙距離的「標準燭光」。調整伸展因子（stretch）、距離與消光，看看光變曲線與距離模數如何連動。</p>
+<p class="note"><strong>教學模型（近似）：</strong>光變曲線為手工描繪的<strong>示意模板</strong>，不是 SALT2 等專業擬合模型，也不是任何一顆超新星的觀測資料；Phillips 關係係數、典型峰值星等皆為約略值，實際依波段與樣本而異。紅移以低紅移近似 z≈H₀d/c 估計，忽略宇宙學距離修正與 K 修正。</p>
+
+<div class="grid">
+<section class="card">
+<h2>參數控制</h2>
+<label for="stretch">Ia 伸展因子 stretch s：<span class="val" id="stretchVal"></span></label>
+<input id="stretch" type="range" min="0.7" max="1.3" step="0.01" value="1">
+<label for="dist">距離（對數）：<span class="val" id="distVal"></span></label>
+<input id="dist" type="range" min="0" max="3.3" step="0.01" value="2">
+<label for="extinct">消光 A（星等）：<span class="val" id="extinctVal"></span></label>
+<input id="extinct" type="range" min="0" max="2" step="0.05" value="0.1">
+<label for="h0">哈伯常數 H₀（km/s/Mpc）：<span class="val" id="h0Val"></span></label>
+<input id="h0" type="range" min="60" max="80" step="0.5" value="70">
+<label for="phase">觀測相位（峰值後天數）：<span class="val" id="phaseVal"></span></label>
+<input id="phase" type="range" min="-20" max="100" step="1" value="15">
+<p>
+<button id="btnIa" aria-pressed="true">Ia 型</button>
+<button id="btnIbc" aria-pressed="true">Ibc 型</button>
+<button id="btnII" aria-pressed="true">II-P 型</button>
+</p>
+<p class="sub">s&gt;1：光變曲線較寬、峰值較亮、衰減較慢；s&lt;1 則相反。</p>
+</section>
+
+<section class="card">
+<h2>光變曲線（視星等 vs 相位；星等軸向下變暗）</h2>
+<canvas id="lc" width="920" height="560" aria-label="超新星光變曲線圖"></canvas>
+<p class="sub" id="lcNote"></p>
+</section>
+
+<section class="card wide">
+<h2>Ia 型標準燭光計算（模型估計）</h2>
+<div class="stats">
+<div class="stat"><span>Δm₁₅ 估計（峰後 15 天衰減）</span><b id="rDm15">–</b></div>
+<div class="stat"><span>峰值絕對星等 M（Phillips 校正）</span><b id="rM">–</b></div>
+<div class="stat"><span>距離模數 μ=m−M</span><b id="rMu">–</b></div>
+<div class="stat"><span>峰值視星等 m（含消光）</span><b id="rPeakM">–</b></div>
+<div class="stat"><span>目前相位視星等</span><b id="rPhaseM">–</b></div>
+<div class="stat"><span>相對峰值流量</span><b id="rFlux">–</b></div>
+<div class="stat"><span>退行速度估計 v≈H₀d</span><b id="rVel">–</b></div>
+<div class="stat"><span>紅移估計 z≈v/c（低 z 近似）</span><b id="rZ">–</b></div>
+</div>
+<p class="sub">公式：μ=5log₁₀(d/10 pc)=5log₁₀(d<sub>Mpc</sub>)+25；m=M+μ+A；Δm₁₅≈1.10·s<sup>−1.2</sup>（近似換算）；M<sub>B</sub>≈−19.30+0.90(Δm₁₅−1.10)（Phillips 關係近似係數）；流量比=10<sup>−0.4Δm</sup>。</p>
+</section>
+
+<section class="card wide">
+<h2>反推距離：由觀測峰值星等求距離</h2>
+<label for="obsM">假設觀測到的 Ia 峰值視星等 m：<span class="val" id="obsMVal"></span></label>
+<input id="obsM" type="range" min="10" max="26" step="0.1" value="16.8">
+<div class="stats">
+<div class="stat"><span>推得距離模數 μ=m−M−A</span><b id="invMu">–</b></div>
+<div class="stat"><span>推得距離</span><b id="invDist">–</b></div>
+<div class="stat"><span>推得紅移（低 z 近似）</span><b id="invZ">–</b></div>
+</div>
+<p class="sub">使用上方同一組 stretch 與消光設定。真實宇宙學分析還需光變曲線擬合、宿主星系消光、K 修正與宇宙模型（光度距離），本頁僅示範原理。</p>
+</section>
+
+<section class="card wide">
+<h2>三種超新星比較（典型值，分布很寬）</h2>
+<table>
+<tr><th>類型</th><th>前身星／機制</th><th>光譜特徵</th><th>典型峰值 M（約）</th><th>光變曲線</th></tr>
+<tr><td>Ia</td><td>白矮星熱核爆炸</td><td>無氫，有矽吸收</td><td>−19.3（校正後）</td><td>快速上升、平滑衰減，Phillips 關係</td></tr>
+<tr><td>Ibc</td><td>大質量星核心塌縮（已剝離包層）</td><td>無氫（Ib 有氦、Ic 無氦）</td><td>約 −17.5（分布寬）</td><td>較窄、衰減較快</td></tr>
+<tr><td>II-P</td><td>紅超巨星核心塌縮</td><td>有氫</td><td>約 −16.5（分布寬）</td><td>約百日「平台期」後陡降</td></tr>
+</table>
+<p class="sub">峰值星等為教學用典型約略值，個體差異可達數個星等；只有 Ia 型經校正後適合作標準燭光。</p>
+</section>
+</div>
+<footer><p>免責聲明：本網站為非營利教育用途，光變曲線與數值為教學近似模型，並非觀測資料，亦不構成任何專業建議。</p></footer>
+</main>
+<script>
+"use strict";
+const C_KMS=299792.458;
+const state={stretch:1,distanceMpc:100,extinction:0.1,H0:70,phase:15,obsM:16.8,
+ show:{Ia:true,Ibc:true,II:true}};
+// Schematic templates: [phase days from peak, delta mag below peak]. Teaching approximation.
+const TEMPLATES={
+ Ia:[[-20,3.6],[-15,2.3],[-10,1.35],[-5,0.45],[0,0],[5,0.28],[10,0.68],[15,1.10],
+     [20,1.45],[30,1.95],[40,2.45],[60,3.30],[80,3.95],[100,4.55]],
+ Ibc:[[-15,2.6],[-10,1.5],[-5,0.5],[0,0],[5,0.45],[10,1.0],[15,1.55],[20,2.05],
+      [30,2.9],[40,3.6],[60,4.7],[80,5.6],[100,6.4]],
+ II:[[-10,1.2],[-5,0.35],[0,0],[10,0.12],[30,0.35],[60,0.65],[90,0.95],[100,1.25],
+     [110,2.6],[130,3.6],[160,4.6]]
+};
+const PEAK_M={Ibc:-17.5,II:-16.5}; // typical, wide scatter (labelled on page)
+function interpTemplate(pts,t){ if(t<=pts[0][0])return pts[0][1];
+ for(let i=1;i<pts.length;i++){ if(t<=pts[i][0]){ const a=pts[i-1],b=pts[i];
+   const u=(t-a[0])/(b[0]-a[0]),s=u*u*(3-2*u); return a[1]+(b[1]-a[1])*s; } }
+ const last=pts[pts.length-1],prev=pts[pts.length-2];
+ const slope=(last[1]-prev[1])/(last[0]-prev[0]); return last[1]+slope*(t-last[0]); }
+// delta mag below peak; Ia phase is stretch-scaled
+function deltaMag(type,phase,stretch){ const s=(type==="Ia"&&stretch>0)?stretch:1;
+ return interpTemplate(TEMPLATES[type],phase/s); }
+function deltaM15(stretch){ return stretch>0?1.10*Math.pow(stretch,-1.2):Infinity; }
+// Phillips relation (approximate coefficients, labelled)
+function peakAbsMagIa(stretch){ return -19.30+0.90*(deltaM15(stretch)-1.10); }
+function peakAbsMag(type,stretch){ return type==="Ia"?peakAbsMagIa(stretch):PEAK_M[type]; }
+function distanceModulus(distMpc){ return distMpc>0?5*Math.log10(distMpc)+25:Infinity; }
+function distFromMu(mu){ return Math.pow(10,(mu-25)/5); } // Mpc
+function apparentMag(type,phase,stretch,distMpc,extinction){
+ return peakAbsMag(type,stretch)+deltaMag(type,phase,stretch)+distanceModulus(distMpc)+(extinction||0); }
+function fluxRatio(deltaM){ return Math.pow(10,-0.4*deltaM); }
+function recessionVel(distMpc,H0){ return distMpc*H0; } // km/s, low-z Hubble law approx
+function redshiftApprox(distMpc,H0){ return recessionVel(distMpc,H0)/C_KMS; }
+// inverse: observed peak m -> distance, given stretch + extinction
+function inferDistance(obsPeakM,stretch,extinction){
+ const mu=obsPeakM-peakAbsMagIa(stretch)-(extinction||0);
+ return {mu:mu,distMpc:distFromMu(mu)}; }
+function fmt(x,d){if(!isFinite(x))return"∞";return x.toLocaleString("zh-Hant",{maximumFractionDigits:d===undefined?2:d});}
+const $=id=>document.getElementById(id);
+function ctxOf(id){const cv=$(id);if(!cv)return null;try{return cv.getContext("2d");}catch(e){return null;}}
+const COLORS={Ia:"#7dd3fc",Ibc:"#f472b6",II:"#a3e635"};
+const NAMES={Ia:"Ia 型",Ibc:"Ibc 型",II:"II-P 型"};
+function draw(){ const cv=$("lc"),ctx=ctxOf("lc"); if(!cv||!ctx)return;
+ const W=cv.width,H=cv.height,L=76,R=24,T=34,B=56;
+ const tMin=-20,tMax=100;
+ // magnitude range from visible curves
+ let mMin=Infinity,mMax=-Infinity;
+ Object.keys(TEMPLATES).forEach(ty=>{ if(!state.show[ty])return;
+   for(let t=tMin;t<=tMax;t+=2){ const m=apparentMag(ty,t,state.stretch,state.distanceMpc,state.extinction);
+     mMin=Math.min(mMin,m);mMax=Math.max(mMax,m); } });
+ if(!isFinite(mMin)){mMin=10;mMax=20;}
+ mMin=Math.floor(mMin-0.5);mMax=Math.ceil(Math.min(mMax,mMin+9));
+ const X=t=>L+(t-tMin)/(tMax-tMin)*(W-L-R);
+ const Y=m=>T+(m-mMin)/(mMax-mMin)*(H-T-B); // brighter (smaller m) at top
+ ctx.clearRect(0,0,W,H);ctx.font="15px system-ui";
+ for(let m=mMin;m<=mMax;m+=1){ ctx.strokeStyle="#22335a";ctx.beginPath();
+   ctx.moveTo(L,Y(m));ctx.lineTo(W-R,Y(m));ctx.stroke();
+   ctx.fillStyle="#a9b6d8";ctx.fillText(fmt(m,0),L-34,Y(m)+5); }
+ for(let t=-20;t<=100;t+=20){ ctx.strokeStyle="#1a2947";ctx.beginPath();
+   ctx.moveTo(X(t),T);ctx.lineTo(X(t),H-B);ctx.stroke();
+   ctx.fillStyle="#a9b6d8";ctx.textAlign="center";ctx.fillText(t,X(t),H-B+24); }
+ ctx.textAlign="left";ctx.fillStyle="#eef2ff";
+ ctx.fillText("視星等 m（越上越亮）",8,20);
+ ctx.fillText("相位（峰值後天數）",W-220,H-10);
+ // peak marker line
+ ctx.strokeStyle="#fbbf24";ctx.setLineDash([5,5]);ctx.beginPath();
+ ctx.moveTo(X(0),T);ctx.lineTo(X(0),H-B);ctx.stroke();ctx.setLineDash([]);
+ ctx.fillStyle="#fbbf24";ctx.fillText("峰值",X(0)+6,T+16);
+ let ly=T+18;
+ Object.keys(TEMPLATES).forEach(ty=>{ if(!state.show[ty])return;
+   ctx.strokeStyle=COLORS[ty];ctx.lineWidth=3;ctx.beginPath();
+   for(let i=0;i<=240;i++){ const t=tMin+(tMax-tMin)*i/240;
+     const m=apparentMag(ty,t,state.stretch,state.distanceMpc,state.extinction);
+     const x=X(t),y=Y(Math.min(m,mMax));
+     i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); }
+   ctx.stroke();ctx.lineWidth=1;
+   ctx.fillStyle=COLORS[ty];ctx.fillRect(W-150,ly-11,26,5);
+   ctx.fillText(NAMES[ty],W-118,ly);ly+=24; });
+ // phase marker on Ia curve
+ if(state.show.Ia){ const m=apparentMag("Ia",state.phase,state.stretch,state.distanceMpc,state.extinction);
+   ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(X(state.phase),Y(Math.min(m,mMax)),6,0,7);ctx.fill();
+   ctx.strokeStyle="#fbbf24";ctx.lineWidth=2;ctx.stroke();ctx.lineWidth=1; }
+}
+function render(){
+ $("stretchVal").textContent=fmt(state.stretch,2);
+ $("distVal").textContent=fmt(state.distanceMpc,0)+" Mpc";
+ $("extinctVal").textContent=fmt(state.extinction,2)+" mag";
+ $("h0Val").textContent=fmt(state.H0,1);
+ $("phaseVal").textContent=(state.phase>=0?"+":"")+state.phase+" 天";
+ $("obsMVal").textContent=fmt(state.obsM,1);
+ const dm15=deltaM15(state.stretch),M=peakAbsMagIa(state.stretch),mu=distanceModulus(state.distanceMpc);
+ const peakM=apparentMag("Ia",0,state.stretch,state.distanceMpc,state.extinction);
+ const phaseM=apparentMag("Ia",state.phase,state.stretch,state.distanceMpc,state.extinction);
+ $("rDm15").textContent=dm15.toFixed(2)+" mag";
+ $("rM").textContent=M.toFixed(2);
+ $("rMu").textContent=mu.toFixed(2);
+ $("rPeakM").textContent=peakM.toFixed(2);
+ $("rPhaseM").textContent=phaseM.toFixed(2);
+ $("rFlux").textContent=fmt(fluxRatio(deltaMag("Ia",state.phase,state.stretch))*100,1)+"%";
+ $("rVel").textContent=fmt(recessionVel(state.distanceMpc,state.H0),0)+" km/s";
+ $("rZ").textContent=fmt(redshiftApprox(state.distanceMpc,state.H0),4);
+ const inv=inferDistance(state.obsM,state.stretch,state.extinction);
+ $("invMu").textContent=inv.mu.toFixed(2);
+ $("invDist").textContent=fmt(inv.distMpc,1)+" Mpc";
+ $("invZ").textContent=fmt(redshiftApprox(inv.distMpc,state.H0),4);
+ $("lcNote").textContent="Ia 峰值視星等約 "+fmt(peakM,2)+"（距離 "+fmt(state.distanceMpc,0)+
+   " Mpc、消光 "+fmt(state.extinction,2)+" mag）；白點為目前相位。曲線為示意模板，非觀測資料。";
+ draw();
+}
+function setParams(p){ Object.assign(state,p);
+ state.stretch=Math.min(1.3,Math.max(0.7,state.stretch));
+ state.distanceMpc=Math.min(2000,Math.max(1,state.distanceMpc));
+ state.extinction=Math.min(2,Math.max(0,state.extinction));
+ state.H0=Math.min(80,Math.max(60,state.H0));
+ state.phase=Math.min(100,Math.max(-20,state.phase));
+ $("stretch").value=state.stretch;$("dist").value=Math.log10(state.distanceMpc);
+ $("extinct").value=state.extinction;$("h0").value=state.H0;$("phase").value=state.phase;
+ $("obsM").value=state.obsM; render(); return state; }
+$("stretch").addEventListener("input",e=>setParams({stretch:parseFloat(e.target.value)}));
+$("dist").addEventListener("input",e=>setParams({distanceMpc:Math.pow(10,parseFloat(e.target.value))}));
+$("extinct").addEventListener("input",e=>setParams({extinction:parseFloat(e.target.value)}));
+$("h0").addEventListener("input",e=>setParams({H0:parseFloat(e.target.value)}));
+$("phase").addEventListener("input",e=>setParams({phase:parseInt(e.target.value,10)}));
+$("obsM").addEventListener("input",e=>setParams({obsM:parseFloat(e.target.value)}));
+[["btnIa","Ia"],["btnIbc","Ibc"],["btnII","II"]].forEach(([id,ty])=>{
+ $(id).addEventListener("click",e=>{ state.show[ty]=!state.show[ty];
+   e.currentTarget.setAttribute("aria-pressed",state.show[ty]); render(); }); });
+window.addEventListener("resize",render);
+render();
+window.__app={state,TEMPLATES,PEAK_M,deltaMag,deltaM15,peakAbsMagIa,peakAbsMag,distanceModulus,
+ distFromMu,apparentMag,fluxRatio,recessionVel,redshiftApprox,inferDistance,setParams,render,draw};
+</script>
+</body>
+</html>
