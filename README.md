@@ -2,7 +2,7 @@
 
 Ia 型超新星光變曲線、Phillips 關係與距離模數計算，並與 Ibc、II-P 型比較。
 
-**Live URL:** https://kavalan-whisky.github.io/supernova-curves/
+**Live URL:** https://whiskyboss.github.io/supernova-curves/
 
 ## Features
 - Canvas 光變曲線（視星等 vs 相位，星等軸反轉），Ia／Ibc／II-P 可開關比較，相位標記
